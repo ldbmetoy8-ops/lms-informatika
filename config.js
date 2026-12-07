@@ -3,43 +3,22 @@
 // =======================================================
 const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxQhFkBFk0L7jrwoJ8c9FbcCKaBVoxWncVYVVe6TvHE02GYC6zNLmBCk-L37XCbA1YNlg/exec';
 
-// Fungsi utama pemanggil API Google Apps Script
+// Menggunakan fetch POST tanpa cookie akun Google (bebas bug multi-login siswa)
 function callGAS(action, payload = {}) {
-  // Upload file ke Google Drive menggunakan POST agar menerima link asli Google Drive
-  if (action === 'upload_file') {
-    return fetch(GAS_WEBAPP_URL, {
-      method: 'POST',
-      redirect: 'follow',
-      body: JSON.stringify({ action, payload })
+  return fetch(GAS_WEBAPP_URL, {
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'follow',
+    body: JSON.stringify({ action, payload })
+  })
+    .then(res => {
+      if (!res.ok) throw new Error('Server Google tidak merespons (' + res.status + ').');
+      return res.json();
     })
-      .then(res => res.json())
-      .then(result => {
-        if (result.error) throw new Error(result.error);
-        return result.data;
-      });
-  }
-
-  // Semua aksi lain (login, get_all, insert, update, delete) menggunakan JSONP (bebas blokir CORS)
-  return new Promise((resolve, reject) => {
-    const callbackName = 'gas_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const script = document.createElement('script');
-
-    window[callbackName] = function(result) {
-      delete window[callbackName];
-      document.body.removeChild(script);
-      if (result.error) reject(new Error(result.error));
-      else resolve(result.data);
-    };
-
-    script.onerror = function() {
-      delete window[callbackName];
-      document.body.removeChild(script);
-      reject(new Error('Gagal terhubung ke server Google Apps Script.'));
-    };
-
-    script.src = `${GAS_WEBAPP_URL}?action=${encodeURIComponent(action)}&payload=${encodeURIComponent(JSON.stringify(payload))}&callback=${callbackName}`;
-    document.body.appendChild(script);
-  });
+    .then(result => {
+      if (result.error) throw new Error(result.error);
+      return result.data;
+    });
 }
 
 // Helper membaca file lokal menjadi Base64 untuk diunggah ke Google Drive
